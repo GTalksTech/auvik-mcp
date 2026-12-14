@@ -157,20 +157,16 @@ def start_background_warm() -> threading.Thread:
 def auvik_list_alerts(severity: str = "", status: str = "", include_dismissed: bool = False,
                       device_id: str = "", hours: int = 24, limit: int = 50, site: str = "",
                       name: str = "") -> dict:
-    """List Auvik alerts (default: not dismissed, detected in the last 24 hours).
+    """List Auvik alerts (default: not dismissed, last 24 hours).
     severity: emergency | critical | warning | info | unknown (empty = all).
     status: created | resolved | paused | unpaused (empty = all).
-    include_dismissed: true to include already-dismissed alerts.
-    device_id: Auvik device ID to restrict to that device's alerts.
-    hours: window ending now (0 = no window). limit: max rows returned (1-200);
-    total_count always reports the full match count and truncated flags a cut.
-    name: case-insensitive substring matched against the alert name AND description (the name
-    often still holds Auvik's raw template, so the description is the reliable field).
-    site: case-insensitive substring of the Auvik tenant domain prefix, which is how this Auvik
-    names a client site - NOT the place name, so the Boston office might be "acme-bos". Filtering happens at the
-    API, so a site query costs less than fetching everything. Every response lists the sites under
-    `sites`; read that rather than guessing. Note the parent (multiClient) tenant returns every
-    site's alerts, which is correct - it is the whole organisation."""
+    include_dismissed: include dismissed alerts. device_id: one device's alerts.
+    hours: window ending now (0 = no window). limit: 1-200; total_count is the full match count.
+    name: case-insensitive substring of the alert name AND description (the name often holds
+    Auvik's raw template, so the description is the reliable field).
+    site: substring of the Auvik tenant domain prefix, NOT the place name (the Boston office
+    might be "acme-bos"); every response lists valid ones under `sites`. The parent
+    (multiClient) tenant returns every site's alerts."""
     return alerts.list_alerts(get_client(), get_tenants(), _resolve_name, severity=severity, status=status,
                               include_dismissed=include_dismissed, device_id=device_id, hours=hours,
                               limit=limit, site=site, name=name, tenant_sites=get_tenant_sites(),
@@ -199,8 +195,8 @@ def auvik_alert_summary(hours: int = 24, site: str = "", severity: str = "", inc
     is "what is going on?" - a raw list is often dominated by repeated collector reconnect events.
     Groups sort by active_count, then severity, then count. hours: window ending now (0 = no window).
     severity: emergency | critical | warning | info | unknown (empty = all). include_dismissed: include
-    dismissed alerts. site: substring of the Auvik tenant domain prefix (the Boston office might be "acme-bos");
-    `sites` lists the valid ones. To dismiss, call auvik_get_alert on latest_alert_id first."""
+    dismissed alerts. site: Auvik tenant domain prefix substring;
+    `sites` lists valid ones. To dismiss, call auvik_get_alert on latest_alert_id first."""
     return alerts.summarize_alerts(get_client(), get_tenants(), _resolve_name, severity=severity,
                                    include_dismissed=include_dismissed, hours=hours, limit=limit, site=site,
                                    tenant_sites=get_tenant_sites(), resolve_interface=_resolve_interface)
@@ -256,8 +252,8 @@ def auvik_list_networks(site: str = "", network_type: str = "", scan_status: str
     but set to do-not-scan (usually remote), "notAllowed" | "unknown". network_type: routed | vlan |
     wifi | loopback | network | layer2 | internet. device_id: networks a given device is on.
     name: substring of the network name/description (e.g. "10.20."). include_devices: add up to 50
-    {device_id, name} per network (device_count is always present). site: substring of the Auvik
-    tenant domain prefix (the Boston office might be "acme-bos"); `sites` lists the valid ones."""
+    {device_id, name} per network (device_count is always present). site: Auvik tenant domain
+    prefix substring; `sites` lists valid ones."""
     return networks.list_networks(get_client(), get_tenants(), site=site, network_type=network_type,
                                   scan_status=scan_status, device_id=device_id, name=name,
                                   include_devices=include_devices, limit=limit, tenant_sites=get_tenant_sites())
@@ -283,8 +279,8 @@ def auvik_component_health(site: str = "", device_id: str = "", status: str = ""
     estate (or one site / device). status: ok | degraded | failed (empty + problems_only=true = degraded
     and failed). component_type: cpu | disk | fan | memory | powerSupply | storageController | systemBoard.
     problems_only=false lists healthy components too, but only for one device_id or one status - a
-    fleet-wide list of every healthy CPU core is refused. site: substring of the Auvik tenant domain
-    prefix (the Boston office might be "acme-bos"); `sites` lists the valid ones. Zero rows with data_status ok means
+    fleet-wide list of every healthy CPU core is refused. site: Auvik tenant domain
+    prefix substring; `sites` lists valid ones. Zero rows with data_status ok means
     Auvik reports no faults; an Auvik failure is data_status unavailable, never an empty list."""
     return components.component_health(get_client(), get_tenants(), site=site, device_id=device_id, status=status,
                                        component_type=component_type, problems_only=problems_only, limit=limit,
@@ -300,8 +296,8 @@ def auvik_config_changes(hours: int = 168, site: str = "", device_id: str = "", 
     own config-change alert fired. Returns per device: backup_count, running_backup_count,
     first_backup, last_backup and the newest 20 backup timestamps. No config text or diff is
     available from the Auvik API. hours: window ending now (default 168 = 7 days; 0 = full history,
-    device_id required). device_id: one device's backup history. site: substring of the Auvik tenant
-    domain prefix (the Boston office might be "acme-bos"); `sites` lists the valid ones. Zero devices with data_status
+    device_id required). device_id: one device's backup history. site: Auvik tenant
+    domain prefix substring; `sites` lists valid ones. Zero devices with data_status
     ok means no backups changed in the window."""
     return configs.config_changes(get_client(), get_tenants(), _resolve_name, hours=hours, site=site,
                                   device_id=device_id, limit=limit, tenant_sites=get_tenant_sites())
@@ -316,7 +312,7 @@ def auvik_remote_access_audit(hours: int = 168, site: str = "", user: str = "", 
     window ending now (default 168 = 7 days; 0 = no window). user: exact Auvik user name as Auvik
     records it. category: tunnel | terminal | remoteBrowser | unknown. status: initiated | created |
     closed | failed | unknown. device_id: sessions to one device (filtered here, after the fetch).
-    site: substring of the Auvik tenant domain prefix (the Boston office might be "acme-bos"); `sites` lists the valid
+    site: Auvik tenant domain prefix substring; `sites` lists valid
     ones. Sessions sort newest first; counts_by_user and counts_by_category cover the full match."""
     return audits.remote_access_audit(get_client(), get_tenants(), hours=hours, site=site, user=user,
                                       category=category, status=status, device_id=device_id, limit=limit,
@@ -327,20 +323,14 @@ def auvik_remote_access_audit(hours: int = 168, site: str = "", user: str = "", 
 @envelope
 def auvik_device_lifecycle(site: str = "", device_id: str = "", problems_only: bool = True,
                            include_warranty: bool = True, limit: int = 100) -> dict:
-    """Vendor lifecycle status per device from Auvik: sales_availability, software_maintenance,
-    security_maintenance, last_support, plus warranty_coverage / warranty_expiration /
-    service_coverage / recommended_software.
-    IMPORTANT - the status VALUES are passed through exactly as Auvik sends them, and Auvik sends
-    Title-Case: "Expired", "Available", "Unpublished", "Covered" have all been seen live
-    ("SecurityOnly" is inferred from the same rule, not yet observed). Auvik's own
-    OpenAPI file documents them lowercase (expired, available, ...) and is wrong. Do NOT filter
-    these strings case-sensitively against the documented spelling - you will match nothing and
-    read it as "no device is end-of-support". Compare case-insensitively, or use has_problem.
-    has_problem is computed here with case folded, and is true when any lifecycle status is
-    expired or securityOnly in any casing; problems_only (default true) returns only those.
-    Auvik only has this data for some vendors - a device absent here is unknown, not healthy.
-    include_warranty=false skips the warranty call.
-    site: substring of the Auvik tenant domain prefix (the Boston office might be "acme-bos"); `sites` lists the valid ones."""
+    """Vendor lifecycle per device: sales_availability, software_maintenance,
+    security_maintenance, last_support, plus warranty and recommended_software.
+    IMPORTANT: status values pass through as Auvik sends them, in Title-Case ("Expired",
+    "Available"), while Auvik's OpenAPI file documents lowercase. Never filter these
+    case-sensitively; use has_problem (case-folded: any status expired or securityOnly).
+    problems_only (default true) returns only those. Auvik has this data for some vendors
+    only: a device absent here is unknown, not healthy. include_warranty=false skips the
+    warranty call. site: Auvik tenant domain prefix substring; `sites` lists valid ones."""
     return lifecycle.device_lifecycle(get_client(), get_tenants(), site=site, device_id=device_id,
                                       problems_only=problems_only, include_warranty=include_warranty, limit=limit,
                                       tenant_sites=get_tenant_sites())
@@ -351,26 +341,20 @@ def auvik_device_lifecycle(site: str = "", device_id: str = "", problems_only: b
 def auvik_interface_stats(stat: str, device_id: str = "", interface_id: str = "", hours: int = 24,
                           interval: str = "hour", limit: int = 200, include_empty: bool = True,
                           summary_only: bool = False) -> dict:
-    """Interface time-series from Auvik. stat: bandwidth | utilization | packetLoss | packetDiscard.
+    """Interface time-series. stat: bandwidth | utilization | packetLoss | packetDiscard.
     Give device_id (all its interfaces) or interface_id (one). hours: window ending now.
-    interval: minute | hour | day. The window is clamped to keep the response under the size cap -
-    6h at minute interval, 168h at hour, 365h at day (that is HOURS in every case, so a day-interval
-    request tops out around 15 days) - and any clamp is reported in detail. limit: most-recent rows kept per series — when many
-    interfaces answer at once this budget is scaled down per series to stay under the
-    response-size cap, and the reduction is reported in detail; each series still
-    reports its true row_count. Each row is [timestamp, value, ...]; read the units
-    array for what the timestamp actually is (Auvik sends 'unix_mins' — MINUTES
-    since the epoch, not seconds and not milliseconds) and for each value's unit.
-    Auvik renames the stat in its reply - a `utilization` request comes back as `interfaceUtilization` - so each
-    series reports both: `stat` is Auvik's value and `requested_stat` is yours. A mismatch
-    between them is normal and is not a failed request.
-    include_empty: keep series that returned no rows (default true). A real 17-port switch
-    answers with 13 of 17 series empty - those are REAL zeros, so they are kept unless you
-    opt out. Every response reports series_total / series_with_data / series_empty whichever
-    you choose, and omitting them says how many in detail.
-    Every series also carries summary: per value column {column, unit, samples, min, max, avg,
-    last} over the full window. summary_only: true returns the summaries with rows: [] - the
-    compact form for "is this link hot?" questions; row_count stays true.
+    When many interfaces answer, the per-series row budget is scaled down to fit the
+    response cap and reported in detail. A real 17-port switch answered with 13 of 17
+    series empty: those are real zeros.
+    interval: minute | hour | day. Clamped in HOURS: 6h at minute, 168h at hour, 365h at day
+    (a day interval tops out around 15 days); any clamp is reported in detail.
+    limit: most-recent rows per series; row_count stays the true total. Rows are
+    [timestamp, value, ...]; timestamps are 'unix_mins' (MINUTES since epoch), see units.
+    Auvik renames the stat in its reply (`utilization` comes back as `interfaceUtilization`): `stat` is Auvik's,
+    `requested_stat` is yours; a mismatch is normal. include_empty (default true) keeps
+    empty series: they are REAL zeros. series_total / series_with_data / series_empty are
+    always reported. Each series has summary {column, unit, samples, min, max, avg, last};
+    summary_only=true returns summaries with rows: [] (the compact form).
     """
     return stats.interface_stats(get_client(), get_tenants(), stat, device_id=device_id, interface_id=interface_id,
                                  hours=hours, interval=interval, limit=limit, include_empty=include_empty,
@@ -381,23 +365,17 @@ def auvik_interface_stats(stat: str, device_id: str = "", interface_id: str = ""
 @envelope
 def auvik_device_stats(stat: str, device_id: str, hours: int = 24, interval: str = "hour", limit: int = 200,
                        include_empty: bool = True, summary_only: bool = False) -> dict:
-    """Device time-series from Auvik. stat: cpuUtilization | memoryUtilization | storageUtilization | bandwidth.
-    hours: window ending now. interval: minute | hour | day. The window is clamped in HOURS -
-    6h at minute, 168h at hour, 365h at day (so a day-interval request tops out around 15 days) -
-    and any clamp is reported in detail. limit: most-recent rows kept per series;
-    row_count always reports the true total.
-    Each row is [timestamp, value, ...]; the units array names the timestamp scale
-    (Auvik sends 'unix_mins' — MINUTES since the epoch) and each value's unit.
-    Auvik renames the stat in its reply - a `cpuUtilization` request comes back as `deviceCpuUtilization` - so each
-    series reports both: `stat` is Auvik's value and `requested_stat` is yours. A mismatch
-    between them is normal and is not a failed request.
-    include_empty: keep series that returned no rows (default true). A device Auvik holds no
-    samples for answers with an EMPTY series - that is a real zero, not a missing answer, so it
-    is kept unless you opt out. Every response reports series_total / series_with_data /
-    series_empty whichever you choose, and omitting them says how many in detail.
-    Every series also carries summary: per value column {column, unit, samples, min, max, avg,
-    last} over the full window. summary_only: true returns the summaries with rows: [] - the
-    compact form for "how hard is this device working?" questions; row_count stays true.
+    """Device time-series. stat: cpuUtilization | memoryUtilization | storageUtilization | bandwidth.
+    hours: window ending now.
+    interval: minute | hour | day. Clamped in HOURS: 6h at minute, 168h at hour, 365h at day
+    (a day interval tops out around 15 days); any clamp is reported in detail.
+    limit: most-recent rows per series; row_count stays the true total. Rows are
+    [timestamp, value, ...]; timestamps are 'unix_mins' (MINUTES since epoch), see units.
+    Auvik renames the stat in its reply (`cpuUtilization` comes back as `deviceCpuUtilization`): `stat` is Auvik's,
+    `requested_stat` is yours; a mismatch is normal. include_empty (default true) keeps
+    empty series: they are REAL zeros. series_total / series_with_data / series_empty are
+    always reported. Each series has summary {column, unit, samples, min, max, avg, last};
+    summary_only=true returns summaries with rows: [] (the compact form).
     """
     return stats.device_stats(get_client(), get_tenants(), stat, device_id, hours=hours, interval=interval,
                               limit=limit, include_empty=include_empty, summary_only=summary_only)
@@ -407,23 +385,16 @@ def auvik_device_stats(stat: str, device_id: str, hours: int = 24, interval: str
 @envelope
 def auvik_device_availability(stat: str, device_id: str, hours: int = 168, interval: str = "day", limit: int = 200,
                               include_empty: bool = True, summary_only: bool = False) -> dict:
-    """Device availability from Auvik. stat: uptime | outage. Default window 168h (7 days) at
-    day interval. interval: minute | hour | day. The window is clamped in HOURS - 6h at minute,
-    168h at hour, 365h at day (so a day-interval request tops out around 15 days) - and any
-    clamp is reported in detail. limit: most-recent rows kept per series;
-    row_count always reports the true total.
-    Each row is [timestamp, value, ...]; the units array names the timestamp scale
-    (Auvik sends 'unix_mins' — MINUTES since the epoch) and each value's unit.
-    Auvik renames the stat in its reply - a `uptime` request comes back as `deviceAvailabilityUptime` - so each
-    series reports both: `stat` is Auvik's value and `requested_stat` is yours. A mismatch
-    between them is normal and is not a failed request.
-    include_empty: keep series that returned no rows (default true). A device Auvik holds no
-    samples for answers with an EMPTY series - that is a real zero, not a missing answer, so it
-    is kept unless you opt out. Every response reports series_total / series_with_data /
-    series_empty whichever you choose, and omitting them says how many in detail.
-    Every series also carries summary: per value column {column, unit, samples, min, max, avg,
-    last} over the full window. summary_only: true returns the summaries with rows: [] - the
-    compact form for "how much of the window was this device up?" questions; row_count stays true.
+    """Device availability. stat: uptime | outage. Default 168h (7 days) at day interval.
+    interval: minute | hour | day. Clamped in HOURS: 6h at minute, 168h at hour, 365h at day
+    (a day interval tops out around 15 days); any clamp is reported in detail.
+    limit: most-recent rows per series; row_count stays the true total. Rows are
+    [timestamp, value, ...]; timestamps are 'unix_mins' (MINUTES since epoch), see units.
+    Auvik renames the stat in its reply (`uptime` comes back as `deviceAvailabilityUptime`): `stat` is Auvik's,
+    `requested_stat` is yours; a mismatch is normal. include_empty (default true) keeps
+    empty series: they are REAL zeros. series_total / series_with_data / series_empty are
+    always reported. Each series has summary {column, unit, samples, min, max, avg, last};
+    summary_only=true returns summaries with rows: [] (the compact form).
     """
     return stats.device_availability(get_client(), get_tenants(), stat, device_id, hours=hours, interval=interval,
                                      limit=limit, include_empty=include_empty, summary_only=summary_only)
